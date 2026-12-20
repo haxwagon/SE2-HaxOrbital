@@ -1,0 +1,16 @@
+bin/
+obj/
+.vs/
+.local/
+*.user
+*.log
+*.blend[0-9]*
+Game2Dir.local.props
+Mod/*/Content/
+Mod/*/.*/
+Mod/*/.*cache*
+Mod/*/*.bak
+Mod/*/*.user*
+Thumbs.db
+
+/HaxOrbital.xml

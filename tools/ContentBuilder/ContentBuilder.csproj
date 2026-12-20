@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(EditorDir)/VRage.Core.dll;$(EditorDir)/VRage.Library.dll;$(EditorDir)/VRage.ContentPipeline.Builder.dll;$(EditorDir)/VRage.Platform.Windows.dll;$(EditorDir)/VRage.ContentPipeline.dll" Private="false" />
+  </ItemGroup>
+</Project>

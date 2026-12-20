@@ -1,0 +1,30 @@
+{
+  "$Bundles": {
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97",
+    "Game2": "4.1.1.97"
+  },
+  "$Type": "VRage:Keen.VRage.ContentPipeline.Definitions.PartialDefinitionDiff",
+  "$Value": {
+    "BaseDefinition": "d8e4f851-3108-4da2-87a4-56628143ef0f",
+    "PartialDefinitionKind": "Copy",
+    "Manipulator": {
+      "Guid": "05bfb235-1c25-8591-89fd-b63275b71a42",
+      "Model": "{G}3b353cd4-e83b-5da4-8dff-da24e484276f",
+      "BuildProgressModels": [
+        {
+          "Key": "d426ce4e-60ad-80d1-ab74-45a44185986a",
+          "Value": {
+            "BuildRatioLowerBound": 0,
+            "Model": "{G}3b353cd4-e83b-5da4-8dff-da24e484276f",
+            "PartChanges": {
+              "_data": []
+            }
+          }
+        }
+      ]
+    },
+    "DefinitionType": "Game2:Keen.Game2.Simulation.WorldObjects.CubeBlocks.Models.BlockModelComponentDefinition",
+    "PriorityOverride": false
+  }
+}

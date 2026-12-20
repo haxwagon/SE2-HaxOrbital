@@ -1,0 +1,21 @@
+{
+  "$Bundles": {
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97",
+    "Game2": "4.1.1.97"
+  },
+  "$Type": "VRage:Keen.VRage.Library.Localization.CultureInfoAssetDefinitionObjectBuilder",
+  "$Value": {
+    "Guid": "0fb1d821-ae82-447b-8ff6-9e0dd8c274d0",
+    "CultureId": "f59b9226-51d4-4fe7-9479-dfd24c60a387",
+    "Resources": [
+      {
+        "Key": "53225c93-19d8-4fd5-a876-0d284a74560d",
+        "Value": {
+          "ContentId": "HaxOrbitalLabels",
+          "Asset": "{G}11907974-43bd-4acc-8d3a-549ff2744a3d"
+        }
+      }
+    ]
+  }
+}

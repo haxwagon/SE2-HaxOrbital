@@ -1,0 +1,20 @@
+{
+  "$Bundles": {
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97",
+    "Game2": "4.1.1.97"
+  },
+  "$Type": "Game2:Keen.Game2.Simulation.StreamedUI.Categories.BlockGroupDefinitionObjectBuilder",
+  "$Value": {
+    "Guid": "bdcdea93-5915-8853-bc21-b75d62fedc26",
+    "Name": "HaxOrbital_GroupName",
+    "Order": 100,
+    "Subcategories": [
+      {
+        "Key": "3723921f-ee5b-88fb-bc86-5c2205bf4a76",
+        "Value": "dd74ab72-433e-4952-8188-d3d83c3d5ade"
+      }
+    ],
+    "BlockKinds": []
+  }
+}

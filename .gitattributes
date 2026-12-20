@@ -1,0 +1,15 @@
+* text=auto
+*.blend binary
+*.hli binary
+*.png binary
+*.fbx binary
+*.vrgproj text eol=lf
+*.meta text eol=lf
+*.def text eol=lf
+*.partialdef text eol=lf
+*.bin binary
+*.vrm binary
+*.model text eol=lf
+*.gltf text eol=lf
+
+Pulsar/*.cs text eol=lf linguist-generated=true

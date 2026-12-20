@@ -1,0 +1,20 @@
+{
+  "$Bundles": {
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97",
+    "Game2": "4.1.1.97"
+  },
+  "$Type": "Game2:Keen.Game2.Simulation.StreamedUI.Categories.BlockKindDefinitionObjectBuilder",
+  "$Value": {
+    "Guid": "b9bc7bd5-d2ac-86ce-a005-4daa2f6b630f",
+    "Name": "HaxOrbital_SystemProjectorName",
+    "Description": "HaxOrbital_SystemProjectorDescription",
+    "OrderingPriority": 1,
+    "BlockGroups": [
+      {
+        "Key": "083dead7-8815-8bec-9c1a-7b488f5c6a8d",
+        "Value": "bdcdea93-5915-8853-bc21-b75d62fedc26"
+      }
+    ]
+  }
+}

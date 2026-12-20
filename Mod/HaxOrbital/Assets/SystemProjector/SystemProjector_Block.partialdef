@@ -1,0 +1,22 @@
+{
+  "$Bundles": {
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97",
+    "Game2": "4.1.1.97"
+  },
+  "$Type": "VRage:Keen.VRage.ContentPipeline.Definitions.PartialDefinitionDiff",
+  "$Value": {
+    "BaseDefinition": "2e6fa024-1ae5-4d97-be3d-77054bdb658d",
+    "PartialDefinitionKind": "Copy",
+    "Manipulator": {
+      "Guid": "c83739a8-31ff-8c82-92ee-118ed12fad39",
+      "UIData": {
+        "Name": "HaxOrbital_SystemProjectorName",
+        "Icon": "{G}bf190f0e-c21e-44ba-9e47-85ed0b44180a"
+      },
+      "BlockKind": "b9bc7bd5-d2ac-86ce-a005-4daa2f6b630f"
+    },
+    "DefinitionType": "Game2:Keen.Game2.Simulation.WorldObjects.CubeBlocks.CubeBlockDefinition",
+    "PriorityOverride": false
+  }
+}

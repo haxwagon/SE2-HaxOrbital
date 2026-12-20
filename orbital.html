@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hax · Orbital flight</title>
+<style>
+:root{color-scheme:dark;--bg:#080e14;--panel:#101a24;--edge:#263746;--ice:#eff6fa;--sky:#77ddff;--dull:#9db1c1;--mint:#64e6bd;--amber:#ffb578;--mono:Consolas,monospace}
+*{box-sizing:border-box}body{margin:auto;padding:0 3vw 20px;max-width:1810px;color:var(--ice);background:var(--bg);font:15px/1.45 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header,nav,.row,.group,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,.row,footer{justify-content:space-between}header{height:65px;border-bottom:1px solid var(--edge);margin-bottom:17px}
+header b{letter-spacing:.22em;font-size:17px}header b:before{display:inline-block;content:'';background:repeating-linear-gradient(90deg,var(--sky) 0 6px,transparent 6px 10px);width:26px;height:18px;transform:skew(-21deg);margin-right:14px;vertical-align:middle}
+a{color:var(--sky);text-underline-offset:4px}small,footer,.mono{color:var(--dull);font:13px/1.4 var(--mono);letter-spacing:.035em}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(23px,2vw,32px);font-weight:520;letter-spacing:-.03em}
+h2{font-size:20px;font-weight:550;margin-top:4px}button{background:#15212b;border:1px solid var(--edge);border-radius:5px;padding:7px 12px;color:#c0d0dc;font:inherit;font-weight:500;cursor:pointer;transition:background .13s}
+button:disabled{opacity:.46;cursor:default}button:hover:enabled{border-color:var(--sky)}button[aria-pressed=true],#play{color:var(--sky);background:#173443;border-color:#316176}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--sky);outline-offset:-2px}
+#cases{margin:13px 0 15px;gap:5px}#cases button{font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(274px,22vw,335px);gap:12px}
+main.single{grid-template-columns:1fr}main.single aside{max-width:550px;width:100%}
+section,aside,.flight{background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+section{min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.tools{padding:9px 13px} .tools button{font-size:13px;padding:5px 10px}.tools .group{gap:4px}
+.stage{flex:1;position:relative;min-height:clamp(415px,53vh,730px);background:#060d16}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#hint{position:absolute;left:15px;top:12px;pointer-events:none;display:grid;gap:3px;color:#bbd7e4;font:13px var(--mono);text-shadow:0 1px 4px black}
+#readout{color:var(--mint)}#scale{position:absolute;right:14px;bottom:12px;pointer-events:none}
+#scale:before{content:'';display:block;height:5px;border:1px solid #768d9c;border-top:none;margin-bottom:4px}
+aside{padding:18px;display:flex;flex-direction:column}
+#kind{color:var(--sky);font-size:22px;font-weight:500}#stats{margin-top:12px}dl div{display:flex;justify-content:space-between;gap:6px;padding:9px 0;border-top:1px solid var(--edge)}dt{color:var(--dull)}dd{font:16px/1.4 var(--mono)}
+#pins{display:grid;gap:5px;margin:9px 0}#pins button{font-size:13px;text-align:left;background:#0c151d;display:flex;justify-content:space-between;gap:5px;padding:6px 9px}
+#pins span{font:13px var(--mono);color:#d1deea}
+#pins button[aria-pressed=true]{border-color:currentColor}
+#detail{font:13px/1.5 var(--mono);color:var(--dull)}
+#survey{display:grid;gap:7px;border-bottom:1px solid var(--edge)}
+#pass{color:var(--mint);letter-spacing:0}
+#maneuver{color:var(--amber)}#execute:enabled{color:var(--mint);border-color:#3b997c}
+#abort{color:#ffab88;border-color:#ca744f}
+#survey label{color:var(--dull);font-size:13px}
+#survey input{width:65px;background:#0c151d;color:var(--ice);border:1px solid var(--edge);padding:4px;font:14px var(--mono)}
+.flight{padding:12px 16px;margin:12px 0;display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:14px}
+#play{width:94px}.flight button{font-size:14px}.flight label{display:flex;align-items:center;gap:10px}
+.burn{touch-action:none;user-select:none}.burn[aria-pressed=true]{color:var(--mint);background:#14382e;border-color:#3b997c}
+input[type=range]{width:115px;accent-color:var(--amber)}output{color:var(--amber);font:14px var(--mono)}
+.blurb{color:var(--dull);max-width:104ch;margin:12px 0}#status{color:var(--ice);font-weight:600;margin-right:9px}
+footer{border-top:1px solid var(--edge);margin-top:15px;padding-top:12px}#site{color:var(--mint)}
+[hidden]{display:none!important}
+@media(max-width:1000px){main{grid-template-columns:1fr}#stats{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}.stage{min-height:50vh}aside{padding:14px}main.single aside{max-width:none}}
+@media(max-width:620px){body{padding:0 10px}header small{display:none}button,#cases button,.flight button{padding:6px 8px;font-size:13px}nav,.group{gap:4px}.tools{padding:8px}#stats{display:block}.stage{min-height:410px}.flight{padding:10px}header{margin-bottom:10px}.flight small{width:100%}}
+</style></head>
+<body>
+<header><div class="group"><b>HAX</b><small> &nbsp; / &nbsp; 3D FLIGHT LAB</small></div><a href="preview.html">Block preview</a></header>
+<div class="row"><h1>Orbital flight</h1>
+<nav aria-label="Display"><button id="mapToggle" aria-pressed="true">3D map</button><button id="hudToggle" aria-pressed="true">Flight HUD</button></nav></div>
+<nav id="cases" aria-label="Starting conditions"></nav>
+<main id="layout">
+<section id="mapPanel">
+<div class="tools" id="survey">
+<div class="row"><div class="group"><button id="scan">Scan 6 km</button><button id="rockA" hidden>Rock 01</button><button id="rockB" hidden>Rock 02</button></div>
+<div class="group"><button id="beacon" disabled>Simulate beacon</button><button id="kick" disabled>Test tug burn</button><button id="untrack" disabled>Clear target</button></div></div>
+<div class="row"><div class="group"><label>Thrust / mass <input id="capacity" type="number" min="0" max="200" step="any" value="35"> m/s²</label>
+<label>Available Δv <input id="budget" type="number" min="0" max="100000" step="any" value="800"> m/s</label></div>
+<div class="group"><button id="plan" disabled>Plan intercept</button><button id="execute" disabled>Execute</button><button id="abort" hidden>Abort</button></div></div>
+<small id="pass" aria-live="off">Scan for asteroids, then select a rock to forecast your closest pass.</small>
+<small id="maneuver" hidden></small>
+</div>
+<div class="row tools"><div class="group"><button id="planet">Planet</button><button id="object">Follow body</button><button id="fit">Fit</button><button id="hologram" aria-pressed="false">Hologram</button></div>
+<div class="group"><button id="pin">＋ Pin position</button><button id="clear" disabled>Clear pins</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div></div>
+<div class="stage">
+<canvas id="sky" tabindex="0" aria-label="3D orbital map. Drag to rotate. Right drag or Shift drag to pan. Scroll to zoom. Arrow keys rotate."></canvas>
+<div id="hint"><span id="target"></span><span id="readout"></span></div><small id="scale"></small>
+</div>
+<div class="row tools"><small>Drag to orbit · Shift + drag to pan · Scroll to zoom</small><div class="group"><button id="grid" aria-pressed="true">Grid</button><button id="labels" aria-pressed="true">Labels</button></div></div>
+</section>
+<aside id="hud">
+<small>FLIGHT INSTRUMENTS</small><h2 id="kind"></h2><dl id="stats"></dl>
+<small style="margin-top:12px">MARKERS &nbsp; / &nbsp; SELECT TO LOCATE</small><div id="pins"></div><p id="detail"></p>
+</aside>
+</main>
+<div class="flight" aria-label="Offline flight controls">
+<div class="group"><button id="play">Ⅱ Pause</button><button id="reset">Reset flight</button><span id="clock" class="mono"></span></div>
+<div class="group"><small>HOLD TO BURN</small><button class="burn" id="forward">Prograde</button><button class="burn" id="reverse">Retrograde</button><button class="burn" id="normal">Normal +</button><button class="burn" id="anti">Normal −</button></div>
+<label for="drag">Drag<input id="drag" type="range" min="0" max="30" step="1" value="0"><output id="dragVal">Off</output></label>
+</div>
+<p id="site" class="mono" hidden></p>
+<p class="blurb"><strong id="status"></strong><span id="note"></span></p>
+<footer><span>Offline simulation · 6 km test planet · 1× time</span><a href="models/Hax-Projector.png">Projector block design</a><span>Path assumes thrust and drag stop now · Drag setting in m/s² at 1 km/s</span></footer>
+<script src="models/orbit-samples.js"></script>
+<script src="models/orbit-engine.js"></script>
+<script src="models/orbit-survey.js"></script>
+<script src="models/orbit-view.js"></script>
+<script src="models/orbit-controls.js"></script>
+</body></html>

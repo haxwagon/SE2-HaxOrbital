@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="native/Hax.Orbits/Hax.Orbits.csproj" />
+  <Project Path="native/Hax.Orbits.Checks/Hax.Orbits.Checks.csproj" />
+  <Project Path="native/Hax.Asteroids/Hax.Asteroids.csproj" />
+  <Project Path="native/Hax.Asteroids.Checks/Hax.Asteroids.Checks.csproj" />
+  <Project Path="native/Hax.Map/Hax.Map.csproj" />
+  <Project Path="native/Hax.Map.Checks/Hax.Map.Checks.csproj" />
+</Solution>
