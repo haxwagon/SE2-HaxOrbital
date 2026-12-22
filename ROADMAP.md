@@ -1,13 +1,19 @@
 # HaxOrbital roadmap
 
-The [flight lab](orbital.html) and native solvers demonstrate planning offline. The local plugin displays observations. The [orbital requirements](Orbital-Requirements.md) contain the full acceptance cases.
+The [flight lab](orbital.html) and native solvers demonstrate planning offline. The [plugin](README.md#try-a-real-coast) automatically applies planetary and lunar gravity for every free dynamic ship in a local world. The [orbital requirements](Orbital-Requirements.md) contain the full acceptance cases.
+
+Start with the [live flight integration plan](docs/live-orbits.md). The first milestone is a measured two-orbit coast in a real ship.
 
 ## Work to verify on the prototype
 
 - [ ] Place and reload the system projector. Match its 3D markers and paths to the independently toggled map and HUD. Check line thickness, depth, occlusion, moving hosts, camera drag and live updates during thrust, braking and drag.
 - [ ] Measure actual gravity, drag, governor limits, thruster response and fuel use. Compare predicted and observed burns with loaded ships. Preserve read-only operation when flight control is disabled.
 
-## When authoritative flight controls and high-speed physics are available
+## Flight trial and high-speed physics
+
+- [ ] Verify a Steam-relaunched plugin session requests the new limits on both sides. Confirm an actual speed over 300 m/s in clear space. Compare peak speed with circular speed for the selected planet.
+- [ ] Test entry and exit from the trial, including pilot change, subgrid attachment, dampeners, frame gaps, pause and reload. Measure drift for two uninterrupted orbits above the stock gravity cutoff. Test a burn with the map closed.
+- [ ] Measure net acceleration across the stock cutoff, the near-surface blend and a planet–moon transfer. Check unpiloted ships before and after undocking. Preserve unrelated gravity and drag. Check collision tunneling and inherited speed before testing a populated world.
 
 - [ ] Enable an opt-in orbital speed envelope without double gravity or artificial position corrections. Test two complete coasts, aiming for under 1% error in radius and period. Verify fast impacts, cockpit exits, EVA, cargo release and safe restoration of the stock cap.
 - [ ] Offer an intercept preview with total Δv, time, closest approach and fuel reserve. Check **the entire maneuver** against loaded mass, axis-specific thrust, power, drag, gravity, braking and velocity matching. Reject a ship that accelerates well but cannot stop.

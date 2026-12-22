@@ -12,7 +12,7 @@ namespace HaxOrbital;
 ///   bool down = kb.GetDigitalState(ToggleKey);
 ///   Toast($"Press {PluginKeys.Label("toggle", "Keyboard::Numpad5")} to close");
 /// </code>
-/// To rebind, the player puts a keys.json next to the plugin DLL: {"toggle": "Keyboard::F6"}.
+/// To rebind, the player puts a keys.json in the plugin folder under the active SE2 profile: {"toggle": "Keyboard::F6"}.
 /// Without the file, or for an id it doesn't mention or can't parse, the default is used. What was
 /// resolved is written to keys.log beside it.
 /// </summary>
@@ -80,7 +80,7 @@ internal static class PluginKeys
         }
     }
 
-    private static string Folder => Path.GetDirectoryName(typeof(PluginKeys).Assembly.Location) ?? AppContext.BaseDirectory;
+    private static string Folder => SE2Core.Log.Folder;
 
     private static Dictionary<string, string> Load()
     {

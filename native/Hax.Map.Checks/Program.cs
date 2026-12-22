@@ -199,16 +199,39 @@ Check(localScale>systemScale && viewport.Zoom==1 && !viewport.Follow,"local and 
 viewport.Turn(500,-700);
 viewport.Magnify(1e6);
 Check(viewport.Zoom==512 && double.IsFinite(viewport.Camera.Yaw),"bounded navigation");
-var nearby=MapSurvey.Nearest(ship.Position,[
+var distant=survey with{Markers=[new(PinKind.Waypoint,"Outer",new(25_000_000,0,0),BodyRadius:120000)]};
+viewport.CloseUp();
+viewport.Project(distant,800,600,out var initial);
+viewport.Magnify(-40);
+var outer=viewport.Project(distant,800,600,out var wideScale);
+Check(viewport.SystemWide && !viewport.Nearby && wideScale<initial/10000 &&
+    outer(distant.Markers[0].Position).Point is {X:>0 and <800,Y:>0 and <600},"wheel zoom reaches other planets directly from nearby");
+viewport.Magnify(40);
+Check(viewport.Nearby,"zoom back to nearby without a preset change");
+Check(MapViewport.PlanetEdge(new(400,-500000),800,600)==new Pixel(400,22) &&
+    MapViewport.PlanetEdge(new(400,380),800,600)==new Pixel(400,380),"off-screen planets keep their bearing and visible planets stay put");
+viewport.Fit(false);
+viewport.Project(distant,800,600,out _);
+viewport.Magnify(-1e6);
+Check(viewport.SystemWide && viewport.Project(distant,800,600,out _)(distant.Markers[0].Position).Point
+    is {X:>0 and <800,Y:>0 and <600},"orbit zoom reaches system scale");
+Check(MapSurvey.Detected(5000,0,0,true) && !MapSurvey.Detected(5001,1,800,true) &&
+    MapSurvey.Detected(18000,30,800,true),"nearby range plus visually resolvable distant contacts");
+Check(MapSurvey.Detected(600,1,800,false) && !MapSurvey.Detected(2000,1,800,false),
+    "suits and cargo use angular size");
+Check(MapSurvey.Occluded(new(7000,0,0),new(-7000,0,0),default,6000) &&
+    !MapSurvey.Occluded(new(7000,0,0),new(7100,0,0),default,6000),"planet blocks visual contacts across its far side");
+Check(MapSurvey.Received(9400,10000,false) && !MapSurvey.Received(10000,10000,false) &&
+    !MapSurvey.Received(500,10000,true),"signal requires a working transmitter inside broadcast range");
+var nearby=MapSurvey.Contacts(ship.Position,[
     new(PinKind.Asteroid,"Rock",ship.Position+new Vector3d(150,0,0)),
     new(PinKind.Ship,"Skiff",ship.Position+new Vector3d(10,0,0)),
     new(PinKind.Ship,"Tug",ship.Position+new Vector3d(50,0,0)),
     new(PinKind.Base,"Outpost",ship.Position+new Vector3d(0,0,75)),
-    new(PinKind.Beacon,"GPS",ship.Position),
-    new(PinKind.Asteroid,"Distant",ship.Position+new Vector3d(5001,0,0))]);
+    new(PinKind.Beacon,"GPS",ship.Position)]);
 Check(nearby.Length==4 && nearby[0].Label=="Skiff" && nearby[3].Kind==PinKind.Asteroid,"loaded contacts sorted by range");
-var crowd=MapSurvey.Nearest(ship.Position,Enumerable.Repeat(nearby[0],30).Append(nearby[3]));
-Check(crowd.Length==13 && crowd.Last().Kind==PinKind.Asteroid,"ship crowd preserves rocks");
+var crowd=MapSurvey.Contacts(ship.Position,Enumerable.Repeat(nearby[0],30).Append(nearby[3]));
+Check(crowd.Length==31 && crowd.Last().Kind==PinKind.Asteroid,"all visible contacts survive a crowded scene");
 viewport.CloseUp();
 var close=viewport.Project(survey with{Markers=nearby},800,600,out var closeScale);
 Check(closeScale>1 && close(ship.Position).Point==new Pixel(400,300),"nearby follows observer at metre scale");
@@ -227,6 +250,80 @@ Check(!viewport.Nearby && !viewport.Follow,"return to planet");
 var cargo=new MapPin(PinKind.Ship,"Cargo",ship.Position+new Vector3d(100,0,0),TrackId:57,Velocity:new Vector3d(-8,0,0));
 var fasterShip=cargo with{TrackId=58,Velocity=new Vector3d(-16,0,0)};
 var flight=survey with{Markers=[cargo,fasterShip],ObserverVelocity=new Vector3d(2,0,0)};
+Check(flight.ObserverArrow(default,wideScale,5)?.Point==new Pixel(44,0) &&
+    flight.ObserverArrow(default,10,5)?.Point==new Pixel(100,0) &&
+    flight.ObserverArrow(default,1000,5)?.Point==new Pixel(145,0),"observer velocity stays legible at system and local scales");
+Check((flight with{ObserverVelocity=new Vector3d(0,0,-2)}).ObserverArrow(default,1,5) is {Depth:<0,Point:{X:0,Y:0}} &&
+    (flight with{ObserverVelocity=Vector3d.Zero}).ObserverArrow(default,1,5)==null &&
+    survey.ObserverArrow(default,1,5)==null,"observer motion along line of sight, stationary and missing velocity");
+var slant=new OrbitCamera(Math.PI/2,Math.PI/3);
+double Shaft(OrbitCamera camera,double scale,double size=1){
+    var point=flight.ObserverArrow(camera,scale,5,size)!.Value.Point;
+    return double.Hypot(point.X,point.Y);
+}
+Check(Math.Abs(Shaft(slant,wideScale)-22)<1e-8 && Math.Abs(Shaft(slant,1000)-72.5)<1e-8 &&
+    Math.Abs(Shaft(slant,10)-50)<1e-8 && Shaft(new(Math.PI/2,Math.PI/2),1000)==0,
+    "observer arrow foreshortens continuously from broadside to end-on at every map scale");
+Check(Math.Abs(Shaft(slant,10,2)-100)<1e-8 && Math.Abs(Shaft(slant,10,.5)-25)<1e-8,
+    "manual arrow size preserves foreshortening");
+var lockedView=new MapViewport();
+var beforeLock=lockedView.Camera;
+lockedView.LockVelocity(true);
+var cockpit=new ShipAxes(new(0,0,-1),new(0,1,0));
+var steering=flight with{Cockpit=cockpit,ObserverVelocity=new Vector3d(1,2,3)};
+var aligned=lockedView.Project(steering,800,600,out _);
+var ahead=aligned(steering.Observer+steering.ObserverVelocity!.Value);
+var sky=aligned(steering.Observer+cockpit.Up);
+Check(Math.Abs(ahead.Point.X-400)<1e-9 && Math.Abs(ahead.Point.Y-300)<1e-9 &&
+    ahead.Depth<aligned(steering.Observer).Depth && Math.Abs(sky.Point.X-400)<1e-9 && sky.Point.Y<300,
+    "velocity lock looks along travel with projected ship up vertical");
+var banked=steering with{Cockpit=new ShipAxes(cockpit.Forward,new(1,0,0)),ObserverVelocity=new Vector3d(0,0,-1)};
+var rolled=lockedView.Project(banked,800,600,out _);
+Check(rolled(banked.Observer+new Vector3d(1,0,0)).Point.Y<300 &&
+    banked.ObserverArrow(lockedView.Camera,1,5) is {Depth:<0,Point:{X:0,Y:0}},
+    "velocity lock follows a new heading and cockpit roll");
+var climbing=lockedView.Project(steering with{ObserverVelocity=cockpit.Up},800,600,out _);
+Check(climbing(steering.Observer+new Vector3d(1,0,0)).Point.X>400,
+    "vertical travel keeps cockpit right on the right");
+var resting=lockedView.Project(steering with{ObserverVelocity=Vector3d.Zero},800,600,out _);
+Check(resting(steering.Observer+cockpit.Forward).Point==new Pixel(400,300),
+    "velocity lock falls back to cockpit forward when stationary");
+lockedView.LockVelocity(false);
+Check(lockedView.Camera==beforeLock,"unlock restores the free view");
+var navTarget=cargo with{Axes=new ShipAxes(new(-1,0,0),new(0,0,1))};
+var trackingFrame=steering with{Markers=[navTarget]};
+lockedView.Focus(navTarget.TrackId);
+lockedView.Pan(62,-84);
+lockedView.LockVelocity(true);
+var targetCamera=lockedView.Project(trackingFrame,800,600,out _);
+var targetCenter=targetCamera(navTarget.Position);
+var targetAhead=targetCamera(navTarget.Position+navTarget.Velocity!.Value);
+Check(lockedView.Target==navTarget.TrackId && targetCenter.Point==new Pixel(400,300) &&
+    targetAhead.Depth<targetCenter.Depth && Math.Abs(targetAhead.Point.X-400)<1e-8 &&
+    targetCamera(navTarget.Position+cockpit.Up).Point.Y<300 &&
+    Math.Abs(targetCamera(navTarget.Position+navTarget.Axes!.Value.Up).Point.Y-300)<1e-8,
+    "velocity lock tracks the selected motion with the viewer's up axis");
+lockedView.Pan(-30,20);
+lockedView.FocusMe();
+var myTop=lockedView.Project(trackingFrame,800,600,out _);
+var travelPoint=myTop(trackingFrame.Observer+trackingFrame.ObserverVelocity!.Value);
+Check(lockedView.Target==0 && myTop(trackingFrame.Observer).Point==new Pixel(400,300) &&
+    Math.Abs(travelPoint.Point.X-400)<1e-8 && Math.Abs(travelPoint.Point.Y-300)<1e-8 &&
+    travelPoint.Depth<myTop(trackingFrame.Observer).Depth && myTop(trackingFrame.Observer+cockpit.Up).Point.Y<300,
+    "focus me looks along my velocity with my own up at the top");
+lockedView.Turn(12,64);
+Check(!lockedView.VelocityLock && lockedView.Project(trackingFrame,800,600,out _)(trackingFrame.Observer).Point==new Pixel(400,300),
+    "drag releases lock and rotates about me");
+lockedView.Focus(navTarget.TrackId);
+lockedView.LockVelocity(true);
+var beaconFrame=trackingFrame with{Markers=[navTarget with{Axes=null,Velocity=null,Kind=PinKind.Beacon}]};
+var beaconProjection=lockedView.Project(beaconFrame,800,600,out _);
+Check(beaconProjection(navTarget.Position+cockpit.Up).Point.Y<300,
+    "stationary markers without a frame use the viewer's orientation");
+var primaryFrame=trackingFrame with{Markers=[],PrimaryPin=navTarget with{Kind=PinKind.Waypoint,Position=default,Velocity=default}};
+Check(lockedView.Selected(primaryFrame)?.Kind==PinKind.Waypoint &&
+    lockedView.Project(primaryFrame,800,600,out _)(default).Point==new Pixel(400,300),
+    "a selected planet remains tracked when it becomes the primary");
 Check(flight.Closing(cargo)==10,"relative range closes along the line of sight");
 Check(flight.Closing(cargo with{Velocity=new Vector3d(4,9,0)})==-2,"opening excludes lateral motion");
 Check(flight.Arrow(cargo,false,5)==cargo.Position+new Vector3d(-40,0,0) &&
@@ -243,9 +340,91 @@ Check(viewport.Selected(flight with{Markers=[fasterShip]})==null,"losing a targe
 viewport.Center(true);
 Check(viewport.Target==0 && viewport.Follow,"track ship clears target focus");
 var fleet=Enumerable.Range(1,15).Select(i=>cargo with{TrackId=i,Position=ship.Position+new Vector3d(i*10,0,0)});
-var pinned=MapSurvey.Nearest(ship.Position,fleet,15);
-Check(pinned.Length==12 && pinned[^1].TrackId==15,"focused contact survives a full nearby list");
+var pinned=MapSurvey.Contacts(ship.Position,fleet);
+Check(pinned.Length==15 && pinned[^1].TrackId==15,"focused contact survives a full nearby list");
+var moving=cargo with{Position=new(10000,0,0),Velocity=new Vector3d(0,1100,0)};
+var targetArc=display.PredictTarget(planet,moving);
+Check(targetArc is {Points.Length:>5} && targetArc.TrackId==moving.TrackId &&
+    display.PredictTarget(planet,moving with{Velocity=null})==null,"target coast uses measured motion only");
+var paired=flight with{Markers=[moving],Observer=default,TargetOrbit=targetArc};
+viewport.Focus(moving.TrackId);
+viewport.Fit(false,true);
+var primaryView=viewport.Project(paired,800,600,out var withTarget,coast:false,targetOrbit:true);
+viewport.Project(paired,800,600,out var withoutTarget,coast:false,targetOrbit:false);
+Check(viewport.Selected(paired)==moving && primaryView(default).Point==new Pixel(400,300) &&
+    withTarget<withoutTarget,"orbit view preserves target and frames independently toggled curves");
 Check(withGps.Extent(true,p=>p.Kind!=PinKind.Beacon)==survey.Extent(false),"hidden GPS cannot shrink fit");
 Check(late.CloseExtent(p=>p.Kind!=PinKind.Base)<late.CloseExtent(),"hidden bases excluded from framing");
+var still=new OrbitState(moving.Position,default);
+Check(display.ShipPath(planet,still,false,false)==null && display.ShipPath(planet,still,false,true)==null &&
+    display.ShipPath(planet,still,true,false)!=null,"idle zero-g has no planet line but a gravity-driven fall has a trajectory");
+Check(display.ShipPath(planet,tilted,false,false)==null && display.ShipPath(planet,tilted,false,true)!=null &&
+    display.ShipPath(planet,tilted,true,false)!=null,"unpowered coast is shown for active gravity or explicit preview");
+var stress=Enumerable.Range(1,560).Select(i=>moving with{TrackId=i,Position=new(10000+i%28*4,i/28*4,0)}).ToArray();
+var screen=new OrbitCamera().Projector(moving.Position,new(400,300),.02,planet.Radius);
+var groups=ContactBubble.Group(stress,screen,800,600,37,false);
+Check(groups.Count==2 && groups.Sum(g=>g.Count)==560 && groups.Single(g=>g.Count==1).Anchor.TrackId==37,
+    "crowd collapses to a bubble without obscuring the selected ship");
+Check(ContactBubble.Group(stress,screen,800,600,37,true).Single().Row==37,"solo filter preserves contact numbers");
+viewport.Expand(ContactBubble.Group(stress,screen,800,600,0,false).Single());
+var expanded=viewport.Project(paired with{Markers=stress},800,600,out var zoomed);
+var individual=ContactBubble.Group(stress,expanded,800,600,0,false,viewport.Expanded);
+Check(zoomed>.02 && individual.Count==stress.Length && individual.All(g=>g.Count==1) && viewport.Target==0,
+    "zooming into a bubble shows every asset individually without selecting an arbitrary target");
+var stack=Enumerable.Range(1,10).Select(i=>cargo with{TrackId=i,Position=moving.Position}).ToArray();
+viewport.Expand(ContactBubble.Group(stack,screen,800,600,0,false).Single());
+var stackFrame=paired with{Markers=stack,Observer=moving.Position};
+var overlap=viewport.Project(stackFrame,800,600,out _);
+var singles=ContactBubble.Group(stack,overlap,800,600,0,false,viewport.Expanded);
+ContactBubble.Separate(singles,viewport.Expanded,800,600,[new(400,300)]);
+Check(singles.Count==10 && singles.Select(g=>g.Marker).Distinct().Count()==10 &&
+    singles.All(g=>g.Point==new Pixel(400,300) && g.Marker!=g.Point && g.Anchor.TrackId==g.Row),
+    "stacked markers fan out for picking without changing positions or list numbers");
+var filtered=stack.Skip(1).Reverse().ToArray();
+var regrouped=ContactBubble.Group(filtered,overlap,800,600,0,false,viewport.Expanded);
+Check(regrouped.Count==9 && regrouped[0].Anchor.TrackId==10 && regrouped[0].Row==1,
+    "expanded membership follows contact IDs across filtering and live reordering");
+viewport.Magnify(-6);
+Check(ContactBubble.Group(stack,overlap,800,600,0,false,viewport.Expanded).Single().Count==10,
+    "zooming back out restores the count bubble");
+viewport.Magnify(6);
+Check(viewport.Expanded.Count==10,"zooming back in restores the individual markers");
+viewport.CloseUp();
+Check(viewport.Expanded.Count==0,"a new preset clears the old bubble selection");
+var batch=new MapBatch();
+int splits=0,maxCost=0;
+foreach(var item in stress)
+    foreach(var cost in new[]{MapBatch.Ellipse,MapBatch.Line,MapBatch.Ellipse,MapBatch.Line,MapBatch.Line,MapBatch.Line,MapBatch.Rectangle})
+    {
+        if(batch.BeginShape(cost))splits++;
+        maxCost=Math.Max(maxCost,batch.Used);
+    }
+Check(maxCost<=MapBatch.Limit && splits>100,"dense map splits contacts, drop lines, velocity arrows and labels into small batches");
+var burn=new OrbitState(new(10000,0,0),new(0,1100,0));
+var director=new FlightDirector(burn,planet,display.ShipPath(planet,burn,true,false),"Orbital gravity");
+var axes=director.Directions.ToDictionary(d=>d.Code,d=>d.Axis);
+Check(axes.Count==6 && axes["PRO"]==new Vector3d(0,1,0) && axes["N+"]==new Vector3d(0,0,1) &&
+    axes["R+"]==new Vector3d(1,0,0) && axes["PRO"]==-axes["RET"] && axes["N+"]==-axes["N-"] &&
+    axes["R+"]==-axes["R-"],"director shows velocity, orbital normal and radial pairs");
+Check(director.Pe.Contains("4.00 km") && director.Ap.Contains("km") && director.Plot.Length==41 &&
+    director.Plot.All(p=>double.Hypot(p.X,p.Y)<=1.000001),"LCD path, periapsis and apoapsis use the same coast");
+var adjusted=burn with{Velocity=new(0,1150,0)};
+var drift=new FlightDirector(adjusted,planet,display.ShipPath(planet,adjusted,true,false),"Orbital gravity");
+Check(drift.Ap!=director.Ap && drift.Pe==director.Pe,"prograde burn at periapsis raises apoapsis");
+var stopped=new FlightDirector(still,planet,null,"Gravity off");
+Check(stopped.Directions.Count==2 && stopped.Pe=="--" && stopped.Ap=="--" && stopped.Plot.Length==0 &&
+    stopped.Text(FlightPage.Path,v=>v).Contains("No orbital path"),"zero-g stop hides undefined bearings and apsides on LCD");
+var radialFlight=new FlightDirector(still with{Velocity=new(-10,0,0)},planet,null,"Gravity off");
+Check(radialFlight.Directions.Count==4 && radialFlight.Directions.All(d=>d.Axis.IsFinite),
+    "radial flight omits undefined normal and antinormal");
+Check(Bearing.FromLocal(new(0,0,-1))==new Bearing(0,0) && Bearing.FromLocal(new(1,0,0)).Yaw==90 &&
+    Bearing.FromLocal(new(0,1,0)).Pitch==90,"cockpit bearings use forward, right and up");
+Check(FlightDirector.Page(" [HaxOrbit] ")==FlightPage.Orbit &&
+    FlightDirector.Page("[HaxOrbit:Nav]")==FlightPage.Nav && FlightDirector.Page("[HaxOrbit:Path]")==FlightPage.Path &&
+    FlightDirector.Page("notes [HaxOrbit]")==FlightPage.None && FlightDirector.Page(null)==FlightPage.None,
+    "only explicit per-surface tags activate LCD pages");
+Check(FlightDirector.GravityReading(.22515268).EndsWith(" g") &&
+    FlightDirector.GravityReading(.00001).Contains("µg") && FlightDirector.GravityReading(double.NaN)=="--",
+    "flight gravity keeps weak fields visible instead of rounding them to zero");
 Console.WriteLine($"{checks} map checks passed.");
 if(args is ["--preview",var path]) Preview.Export(path);

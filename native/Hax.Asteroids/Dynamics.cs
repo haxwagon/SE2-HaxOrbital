@@ -40,7 +40,7 @@ public sealed partial class AsteroidField
         Validate(staged);
         staged.CopyTo(bodies, 0);
         Time += seconds;
-        if (target >= 0 && bodies[target].Impacted) tug = null;
+        if (target >= 0 && bodies[target].Inactive) tug = null;
         return contacts;
     }
 
@@ -49,7 +49,7 @@ public sealed partial class AsteroidField
         for (int i = 0; i < staged.Length; i++)
         {
             var b = staged[i];
-            if (b.Impacted) continue;
+            if (b.Inactive) continue;
             var a = Planet.Gravity(b.State.Position);
             if (i == target) a += acceleration;
             staged[i] = b with { State = b.State.AfterDeltaV(a * seconds) };
@@ -67,7 +67,7 @@ public sealed partial class AsteroidField
             for (int i = 0; i < staged.Length; i++)
             {
                 var a = staged[i];
-                if (a.Impacted) continue;
+                if (a.Inactive) continue;
                 var p = a.State.Position;
                 var v = a.State.Velocity;
                 if (Sweep.Sphere(p, p + v*remaining, Planet.Radius + a.Radius) is { } ground && ground <= first)
@@ -76,7 +76,7 @@ public sealed partial class AsteroidField
                 for (int j = i+1; j < staged.Length; j++)
                 {
                     var b = staged[j];
-                    if (b.Impacted) continue;
+                    if (b.Inactive) continue;
                     var relative = p - b.State.Position;
                     var speed = v - b.State.Velocity;
                     if (Vector3d.Dot(relative, speed) >= 0) continue;
@@ -93,7 +93,7 @@ public sealed partial class AsteroidField
             for (int i = 0; i < staged.Length; i++)
             {
                 var b = staged[i];
-                if (b.Impacted) continue;
+                if (b.Inactive) continue;
                 var state = b.State with { Position = b.State.Position + b.State.Velocity*travel };
                 staged[i] = b with { State = state };
             }
@@ -108,7 +108,7 @@ public sealed partial class AsteroidField
                 var normal = b.State.Position.Normalized();
                 var center = normal * (Planet.Radius + b.Radius);
                 contacts.Add(new(time, b.Id, null, normal*Planet.Radius, -b.State.Velocity*b.Mass,
-                    Math.Max(0, -Vector3d.Dot(b.State.Velocity, normal))));
+                    Math.Max(0, -Vector3d.Dot(b.State.Velocity, normal)),.5*b.Mass*b.State.Velocity.LengthSquared));
                 staged[index] = b with { State = new(center, default), Impacted = true };
             }
             else
@@ -122,7 +122,8 @@ public sealed partial class AsteroidField
                 var impulse = normal * ((1 + Restitution) * approach / (1/a.Mass + 1/b.Mass));
                 staged[index] = a with { State = a.State.AfterDeltaV(impulse / a.Mass) };
                 staged[other] = b with { State = b.State.AfterDeltaV(-impulse / b.Mass) };
-                contacts.Add(new(time, a.Id, b.Id, a.State.Position - normal*a.Radius, impulse, approach));
+                contacts.Add(new(time, a.Id, b.Id, a.State.Position - normal*a.Radius, impulse, approach,
+                    .5*impulse.Length*approach*(1-Restitution)));
             }
         }
     }

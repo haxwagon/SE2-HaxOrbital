@@ -1,17 +1,9 @@
-// SE2Core - shared prototype core. VENDORED into each plugin's SE2Core\ folder.
-// The original lives in the prototype-engineers skill (core\) and changes only with a skill update;
-// scripts\update-core.ps1 then refreshes every project. Do not edit either copy.
+// SE2Core, adapted for Hax. Only the engine process opens the active profile's log.
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 
 namespace SE2Core;
 
-/// <summary>
-/// Thread-safe file log. Any thread may call <see cref="Write"/>; lines are queued and written by
-/// <see cref="Flush"/> (the plugin's pump calls it), so game threads never wait on disk.
-/// Output: %APPDATA%\SpaceEngineers2\&lt;Short&gt;\&lt;Short&gt;_&lt;time&gt;_&lt;pid&gt;.log - one file per process
-/// (the game starts twice, so the newest file is the real game).
-/// Never AllocConsole: a console window on the game's D3D12 present path can black-screen it.
-/// </summary>
 internal static class Log
 {
     private static readonly ConcurrentQueue<string> Queue = new();
@@ -21,21 +13,31 @@ internal static class Log
     public static string Short { get; private set; } = "Plugin";
     public static string? Path { get; private set; }
 
-    public static void Init(string shortName)
+    public static string Folder { get; private set; } = null!;
+    public static void Init(string shortName) => Short = shortName;
+
+    // The bootstrap process only queues startup messages and never creates a file.
+    public static void Open(string appDataPath)
     {
-        Short = shortName;
-        try
+        if (string.IsNullOrWhiteSpace(appDataPath)) throw new InvalidOperationException("Missing SE2 profile path");
+        lock (WriterLock)
         {
-            string dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SpaceEngineers2", shortName);
-            Directory.CreateDirectory(dir);
-            Path = System.IO.Path.Combine(dir, $"{shortName}_{DateTime.Now:yyyyMMdd_HHmmss}_{Environment.ProcessId}.log");
-            lock (WriterLock)
-                _writer = new StreamWriter(Path, append: false) { AutoFlush = true };
-        }
-        catch
-        {
-            _writer = null; // logging is best-effort; never take down the game
+            if (Folder != null) return;
+            Folder = System.IO.Path.Combine(appDataPath, Short);
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                Path = System.IO.Path.Combine(Folder, $"{Short}_{DateTime.Now:yyyyMMdd_HHmmss}_{Environment.ProcessId}.log");
+                _writer = new StreamWriter(Path, append: true) { AutoFlush = true };
+                // Keep this run and four previous logs. Never prune settings, reports or unrelated files.
+                var pattern = new Regex($@"^{Regex.Escape(Short)}_[0-9]{{8}}_[0-9]{{6}}_[0-9]+\.log\z");
+                var old = new DirectoryInfo(Folder).EnumerateFiles(Short + "_*.log")
+                    .Where(f => f.FullName != Path && pattern.IsMatch(f.Name))
+                    .OrderByDescending(f => f.LastWriteTimeUtc).ThenByDescending(f => f.Name).Skip(4);
+                foreach (var file in old)
+                    try { file.Delete(); } catch (IOException) { }
+            }
+            catch (Exception) { /* File logging is best effort, even on a read-only profile. */ }
         }
     }
 
@@ -46,6 +48,7 @@ internal static class Log
     {
         lock (WriterLock)
         {
+            if (Folder == null) return;
             while (Queue.TryDequeue(out var line))
             {
                 try { _writer?.WriteLine(line); }

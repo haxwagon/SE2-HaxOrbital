@@ -289,5 +289,165 @@ Check("flight releases an anchored, docked, rebuilt or unverified ship", () =>
         Assert(!ship.Armed && ship.Take(selected with { Tick=3 }).Status==FlightStatus.Disabled);
     }
 });
+var range = new FlightRange(6000,6200,planet.Mu/36e6,8000,10);
+Check("surface, terrain and gravity boundary are distinct", () =>
+{
+    var guide=range.Describe(circle);
+    Near(guide.Altitude,4000);
+    Near(guide.Clearance,3590);
+    Near(guide.CircularSpeed,1000);
+    Near(guide.CircularDeltaV,0);
+    Assert(guide.Handoff==null && range.Clear(circle,1.0/60));
+    Assert(!(range with {SurfaceG=0}).Clear(circle,1.0/60));
+    Assert(!(range with {Extent=double.NaN}).Clear(circle,1.0/60));
+});
+Check("radial motion contributes to circularization and an inbound pass hands back early", () =>
+{
+    var inward=range.Describe(new(10000*x, 800*y-150*x));
+    Near(inward.CircularDeltaV,250);
+    Near(inward.RadialSpeed,-150);
+    Assert(inward.Handoff>0);
+    Assert(range.Clear(new(8120*x,-1500*x),1.0/60));
+    Assert(!range.Clear(new(6420*x,-1500*x),1.0/60));
+    Assert(!range.Clear(new(6405*x,1000*y),1.0/60));
+    Assert(range.Describe(new(10000*x,2000*x)).Handoff==null);
+});
+var earth=new GravitySource(default,new FlightRange(60000,62000,9.80665,81000,50));
+Check("observed stock cutoff is continuous and never doubles gravity", () =>
+{
+    foreach(var (radius,stockG) in new[]{(97292,0d),(81520,0d),(81001,0d),(81000,0d),
+        (80999,.00055),(79504,.81396),(67648,7.27389),(120000,0d),(240000,0d)})
+    {
+        var field=GravityField.At([earth],radius*x);
+        var stock=-x*stockG;
+        Assert(field.TryCorrection(stock,stock,out var delta));
+        Near((stock+delta).X,-9.80665*Math.Pow(60000d/radius,2));
+        Near((stock+delta).Y,0);
+    }
+});
+Check("retail 2x gravity scales the model and deducts native gravity once", () =>
+{
+    var scaled=earth with{Range=earth.Range with{GravityScale=2}};
+    Assert(scaled.Range.Valid && !(scaled.Range with{GravityScale=0}).Valid &&
+        !(scaled.Range with{GravityScale=double.NaN}).Valid);
+    foreach(var (r,g) in new[]{(79504,.81396),(81000,0d),(81520,0d),(120000,0d),(600000,0d)})
+    {
+        var field=GravityField.At([scaled],r*x);
+        var native=scaled.Range.Stock(-g*x);
+        Near(native.X,-2*g);
+        Assert(field.TryCorrection(native,native,out var correction));
+        Near((native+correction).X,-2*9.80665*Math.Pow(60000d/r,2));
+    }
+});
+Check("gravity at 500 km scales by body size and has no outer cliff", () =>
+{
+    var main=earth with{Range=earth.Range with{GravityScale=2}};
+    var moon=new GravitySource(default,new FlightRange(10000,10500,1.6,13500,0,2));
+    var far=GravityField.At([main],560000*x);
+    Assert(far.TryCorrection(default,default,out var a));
+    Near(a.X,-.22515267857142854);
+    Near(main.Range.Model.CircularSpeed(560000),355.0852010433552);
+    // At the same number of radii, each body retains the same fraction of surface gravity.
+    var smaller=GravityField.At([moon],560000d/6*x);
+    Near(smaller.Acceleration.Length/3.2,a.Length/19.6133);
+    var distant=GravityField.At([main],1120000*x);
+    Near(distant.Acceleration.Length,a.Length/4);
+    var justOutside=GravityField.At([main],560001*x);
+    Assert(justOutside.Acceleration.Length<a.Length && justOutside.Acceleration.Length>a.Length*.99999);
+});
+Check("a stationary ship and free suit gain speed at 500 km despite the thrust deadband", () =>
+{
+    var scaled=earth with{Range=earth.Range with{GravityScale=2}};
+    var field=GravityField.At([scaled],new Vector3d(1,2,3).Normalized()*560000);
+    Assert(field.TryCorrection(default,default,out var acceleration));
+    foreach(var mass in new[]{100d,11963d})
+    {
+        var accumulator=new GravityImpulse();
+        Vector3d speed=default;
+        static double Clamp(double v)=>Math.Abs(v)<.005?0:v;
+        for(int tick=1;tick<=60;tick++)
+        {
+            speed=new(Clamp(speed.X),Clamp(speed.Y),Clamp(speed.Z));
+            var impulse=accumulator.Step(tick,1,speed,acceleration/60)*mass;
+            speed+=impulse/mass;
+        }
+        Near((speed-acceleration).Length,0);
+    }
+    var gap=new GravityImpulse();
+    Assert(gap.Step(1,1,default,x*.003)==default);
+    Assert(gap.Step(3,1,default,x*.003)==default);
+    Assert(gap.Step(4,1,default,x*.003)==x*.006);
+});
+foreach(double r in new[]{180000d,560000d})
+Check($"two circular orbits at {(r-60000)/1000} km above the reference surface", () =>
+{
+    var scaled=earth with{Range=earth.Range with{GravityScale=2}};
+    GravitySource[] sources=[scaled];
+    const double dt=1d/60;
+    double speed=scaled.Range.Model.CircularSpeed(r);
+    double duration=2*Math.Tau*r/speed;
+    var state=new OrbitState(x*r,y*speed);
+    double worst=0;
+    for(int i=0;i<Math.Round(duration/dt);i++)
+    {
+        var field=GravityField.At(sources,state.Position);
+        Assert(field.TryCorrection(default,default,out var a));
+        state=state.AfterDeltaV(a*dt);
+        state=state with {Position=state.Position+state.Velocity*dt};
+        worst=Math.Max(worst,Math.Abs(state.Position.Length-r));
+    }
+    Assert(worst<r*.001 && (state.Position-x*r).Length<r*.001);
+    Console.WriteLine($"High orbit {(r-60000)/1000} km · {speed:F2} m/s · maximum radius error {worst:F2} m");
+});
+Check("surface handoff is smooth and unrelated fields are left alone", () =>
+{
+    Near(earth.Range.Weight(60000),0);
+    Near(earth.Range.Weight(61500),.5);
+    Near(earth.Range.Weight(63000),1);
+    Near(earth.Range.Weight(60001),0,1e-6);
+    Near(earth.Range.Weight(62999),1,1e-6);
+    var field=GravityField.At([earth],61500*x);
+    var stock=-9.8*x;
+    Assert(field.TryCorrection(stock,stock,out var extra));
+    Near((stock+extra).X,(stock.X+field.Acceleration.X)*.5);
+    Assert(!field.TryCorrection(stock+y,stock,out _));
+    Assert(!GravityField.At([],default).TryCorrection(default,default,out _));
+    Assert(!GravityField.At([earth],59000*x).TryCorrection(stock,stock,out _));
+});
+Check("planet and moon pull simultaneously with no nearest-body discontinuity", () =>
+{
+    var moon=new GravitySource(400000*x,new FlightRange(10000,10500,1.6,13500,0));
+    var nearMoon=GravityField.At([earth,moon],moon.Center+20000*y);
+    Assert(nearMoon.Primary==1);
+    Near(GravityField.At([moon],moon.Center+20000*y).Acceleration.Y,-.4);
+    Near((nearMoon.Acceleration-earth.Range.Model.Gravity(moon.Center+20000*y)).Y,-.4);
+    var a=GravityField.At([earth,moon],199999*x);
+    var b=GravityField.At([earth,moon],200001*x);
+    Assert(a.Primary==0 && b.Primary==0 && (a.Acceleration-b.Acceleration).Length<.0001);
+    var balance=400000/(1+Math.Sqrt(moon.Range.Model.Mu/earth.Range.Model.Mu));
+    Assert(GravityField.At([earth,moon],(balance-1)*x).Primary==0);
+    Assert(GravityField.At([earth,moon],(balance+1)*x).Primary==1);
+    Near(GravityField.At([earth,moon],balance*x).Acceleration.Length,0);
+});
+Check("two integrated coasts and a manual burn reset the measurement window", () =>
+{
+    var flight = new ShipFlight(range.Model);
+    var recorder = new FlightRecorder();
+    var trial = selected with { MeasuredGravity=default, State=circle };
+    Assert(flight.Arm(trial)==FlightStatus.Ready);
+    const double dt=1.0/60;
+    var state=circle;
+    for(int step=2;step<7800;step++)
+    {
+        var command=flight.Take(trial with { Tick=step,State=state });
+        Assert(command.Status==FlightStatus.Ready);
+        recorder.Step(range,state,dt,false);
+        state=state.AfterDeltaV(command.ExtraAcceleration*dt);
+        state=state with {Position=state.Position+state.Velocity*dt};
+    }
+    Assert(recorder.Report is {MeetsTarget:true});
+    recorder.Step(range,state,dt,true);
+    Assert(recorder.Report==null && recorder.Seconds==0);
+});
 Console.WriteLine($"{passed}/{total} orbit checks passed.");
 return passed == total ? 0 : 1;

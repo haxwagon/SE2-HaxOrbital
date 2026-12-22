@@ -5,6 +5,8 @@ using Hax.Orbits;
 namespace Hax.Asteroids;
 
 /// <summary>Data for one specific snapshot. The caller owns both streams and the save transaction.</summary>
+public sealed record PendingCheckpoint(OrbitKey Key,TransitionPlan Layout,byte[] OrbitalData,Guid[] RemovedStores);
+
 public static class OrbitalArchive
 {
     public const string FileName = "Hax.Orbital.json";
@@ -53,6 +55,21 @@ public static class OrbitalArchive
         {
             return Refuse("Could not read orbital record.");
         }
+    }
+
+    // Return both halves of a pending checkpoint, never a partial stream.
+    // The caller serializes the native stores and grids at Layout.To in a
+    // detached snapshot. Publish both under the same key or discard both.
+    public static SurveyResult Prepare(OrbitalWorld world, Survey census, TravelGroup[] groups,
+        out PendingCheckpoint? pending, TransferSettings? settings=null)
+    {
+        pending=null;
+        var status=world.CheckpointLayout(census,groups,out var layout,settings);
+        if(status!=SurveyResult.Ready)return status;
+        using var data=new MemoryStream();
+        var key=Save(world,data);
+        pending=new(key,layout! with{Snapshot=key},data.ToArray(),world.DestroyedStores.ToArray());
+        return SurveyResult.Ready;
     }
 
     // Only call for a fresh destination in a pending save. On failure the caller

@@ -31,7 +31,7 @@ public enum SurveyResult
 }
 
 internal sealed record OrbitRecord(int Version, OrbitKey Key, Guid Population, FieldSnapshot Field,
-    RockAssembly[] Assemblies, BeltRecord? Belt = null);
+    RockAssembly[] Assemblies, BeltRecord? Belt = null, HomeOrbit[]? Homes = null);
 
 /// <summary>Single-owner offline world. Never adopts a stock entity or writes a game transform.</summary>
 public sealed partial class OrbitalWorld : IDisposable
@@ -48,7 +48,8 @@ public sealed partial class OrbitalWorld : IDisposable
     public string? Issue { get; private set; }
     public Guid PopulationId => population;
     public double Time => this.field?.Time ?? 0;
-    public IReadOnlyList<Body> Bodies => Mode == OrbitalMode.Running ? this.field!.Bodies : Array.Empty<Body>();
+    public IReadOnlyList<Body> Bodies => Mode != OrbitalMode.Running ? Array.Empty<Body>() :
+        homes==null ? this.field!.Bodies : this.field!.Bodies.Where(b=>!b.Removed).ToArray();
     public bool HasRecord => this.field != null && Mode != OrbitalMode.Ended;
     public int? TugTarget => this.field?.TugTarget;
 
@@ -60,7 +61,7 @@ public sealed partial class OrbitalWorld : IDisposable
         if (error == null && (!key.Valid || !planet.IsValid)) error = "World identity or primary is unavailable.";
         if (error != null) { Block(error); return; }
         if (saved == null) { Mode = OrbitalMode.Observing; return; }
-        if (saved.Version != (saved.Belt == null ? Version : 3) || saved.Key != key || saved.Population == Guid.Empty ||
+        if (saved.Version != (saved.Homes!=null?4:saved.Belt == null ? Version : 3) || saved.Key != key || saved.Population == Guid.Empty ||
             saved.Field?.Bodies == null || saved.Field.Bodies.Any(b => b.Kind != BodyKind.Asteroid))
         {
             Block("Orbital record does not match this checkpoint or format.");
@@ -70,7 +71,8 @@ public sealed partial class OrbitalWorld : IDisposable
         {
             field = AsteroidField.Restore(planet, saved.Field);
             population = saved.Population;
-            if(!RestoreBelt(saved.Belt) || !RestoreAssemblies(saved.Assemblies))
+            homes=saved.Homes;
+            if(!RestoreBelt(saved.Belt) || !RestoreAssemblies(saved.Assemblies) || !ValidHomes())
             {
                 Block("Inconsistent asteroid storage or base attachment state.");
                 return;
@@ -84,6 +86,7 @@ public sealed partial class OrbitalWorld : IDisposable
     {
         field = null;
         belt = null;
+        homes=null;
         assemblies.Clear();
         Mode = OrbitalMode.Blocked;
         Issue = reason;
@@ -143,7 +146,7 @@ public sealed partial class OrbitalWorld : IDisposable
             result = VerifyBelt(survey, true);
             if (result != SurveyResult.Ready) return result;
         }
-        foreach (var rock in field!.Bodies.Where(b => !b.Impacted))
+        foreach (var rock in field!.Bodies.Where(b => !b.Inactive))
             foreach (var item in survey.Protected)
                 if (!((rock.State.Position - item.Center).Length > rock.Radius + item.Radius))
                     return SurveyResult.PositionOccupied;
@@ -157,7 +160,7 @@ public sealed partial class OrbitalWorld : IDisposable
     {
         var result = Check(survey);
         if (result != SurveyResult.Ready) return result;
-        var live = field!.Bodies.Where(b => !b.Impacted).ToArray();
+        var live = field!.Bodies.Where(b => !b.Inactive).ToArray();
         var expected = live.Select(b => new RockIdentity(population,b.Id)).ToHashSet();
         if (expected.Count != survey.Live.Length || !expected.SetEquals(survey.Live))
             return SurveyResult.OwnershipConflict;
@@ -169,8 +172,8 @@ public sealed partial class OrbitalWorld : IDisposable
     {
         if (!HasRecord || next == Guid.Empty || next == Key.Checkpoint)
             throw new InvalidOperationException("A saved population and a new checkpoint are required.");
-        return new(belt == null ? Version : 3,Key with { Checkpoint = next },population,field!.Capture(),
-            assemblies.Values.Select(a=>a.Copy()).ToArray(),belt);
+        return new(homes!=null?4:belt == null ? Version : 3,Key with { Checkpoint = next },population,field!.Capture(),
+            assemblies.Values.Select(a=>a.Copy()).ToArray(),belt,homes);
     }
 
     public FlightStatus ArmShip(ShipSample sample)

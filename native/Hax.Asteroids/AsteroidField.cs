@@ -5,11 +5,14 @@ namespace Hax.Asteroids;
 public enum BodyKind { Asteroid, Ship }
 
 public readonly record struct Body(int Id, BodyKind Kind, double Mass, double Radius,
-    OrbitState State, bool Impacted = false);
+    OrbitState State, bool Impacted = false, bool Removed = false)
+{
+    public bool Inactive=>Impacted || Removed;
+}
 
 /// <summary>Time in simulated seconds. Null OtherId denotes absorption by the fixed planet.</summary>
 public readonly record struct Contact(double Time, int Id, int? OtherId, Vector3d Position,
-    Vector3d Impulse, double ApproachSpeed);
+    Vector3d Impulse, double ApproachSpeed,double EnergyLostJoules=0);
 
 public sealed record FieldSnapshot(int Version, Planet Planet, double Time, Body[] Bodies);
 
@@ -19,7 +22,7 @@ public sealed record FieldSnapshot(int Version, Planet Planet, double Time, Body
 /// </summary>
 public sealed partial class AsteroidField
 {
-    public const int MaxBodies = 16;
+    public const int MaxBodies = 512;
     public const int SaveVersion = 1;
     private readonly Body[] bodies;
     private (int Index, double MaxForce)? tug;
@@ -35,7 +38,7 @@ public sealed partial class AsteroidField
         if (!planet.IsValid) throw new ArgumentException("Invalid planet.");
         Planet = planet;
         bodies = initial.Take(MaxBodies + 1).OrderBy(b => b.Id).ToArray();
-        if (bodies.Length is 0 or > MaxBodies) throw new ArgumentException("Use 1 to 16 bodies.");
+        if (bodies.Length is 0 or > MaxBodies) throw new ArgumentException("Use 1 to 512 bodies.");
         Validate(bodies);
         Bodies = Array.AsReadOnly(bodies);
     }
@@ -51,6 +54,11 @@ public sealed partial class AsteroidField
                 throw new ArgumentException("Invalid or duplicate body.");
 
             double clearance = b.State.Position.Length - (Planet.Radius + b.Radius);
+            if(b.Removed)
+            {
+                if(b.Impacted || b.State.Velocity!=default)throw new ArgumentException("Invalid destroyed asteroid.");
+                continue;
+            }
             if (b.Impacted)
             {
                 if (b.State.Velocity != default || Math.Abs(clearance) > 1e-5)
@@ -61,7 +69,7 @@ public sealed partial class AsteroidField
             for (int j = 0; j < i; j++)
             {
                 var a = samples[j];
-                if (!a.Impacted && (b.State.Position - a.State.Position).Length < a.Radius + b.Radius - 1e-6)
+                if (!a.Inactive && (b.State.Position - a.State.Position).Length < a.Radius + b.Radius - 1e-6)
                     throw new ArgumentException("Unresolved body overlap.");
             }
         }
@@ -101,23 +109,31 @@ public sealed partial class AsteroidField
         return new(expected, saved.Bodies) { Time = saved.Time };
     }
 
-    internal bool Replace(Body body)
+    internal void Retire(int id)
+    {
+        int index=Array.FindIndex(bodies,b=>b.Id==id);
+        var b=bodies[index];
+        bodies[index]=b with{Removed=true,Impacted=false,State=new(b.State.Position,default)};
+        if(tug?.Index==index)DetachTug();
+    }
+
+    internal bool Replace(Body body,bool geometryChanged=true)
     {
         int i=Array.FindIndex(bodies,b=>b.Id==body.Id);
-        if(i<0 || bodies[i].Impacted) return false;
+        if(i<0 || bodies[i].Inactive) return false;
         var staged=(Body[])bodies.Clone();
         staged[i]=body;
         try { Validate(staged); }
         catch(ArgumentException) { return false; }
         bodies[i]=body;
-        if(tug?.Index==i) DetachTug();
+        if(geometryChanged && tug?.Index==i) DetachTug();
         return true;
     }
 
     public bool AttachTug(int targetId, double maxForce)
     {
         if (tug.HasValue || !(maxForce is > 0 and <= 1e12)) return false;
-        int index = Array.FindIndex(bodies, b => b.Id == targetId && b.Kind == BodyKind.Asteroid && !b.Impacted);
+        int index = Array.FindIndex(bodies, b => b.Id == targetId && b.Kind == BodyKind.Asteroid && !b.Inactive);
         if (index < 0) return false;
         tug = (index, maxForce);
         return true;

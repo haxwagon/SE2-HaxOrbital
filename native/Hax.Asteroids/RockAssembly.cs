@@ -23,6 +23,8 @@ public readonly record struct Rotation(double X, double Y, double Z, double W)
         return new(v.X*scale,v.Y*scale,v.Z*scale,w*scale);
     }
 
+    internal Rotation Inverse()=>new(-X,-Y,-Z,W);
+
     internal Rotation Advance(Vector3d omega, double seconds)
     {
         double speed=omega.Length;
@@ -85,7 +87,7 @@ public sealed partial class OrbitalWorld
     private bool UniqueMembers(IEnumerable<RockAssembly> records)
     {
         HashSet<Guid> stores=new(), grids=new(), joints=new();
-        if (belt != null)
+        if (belt != null && homes==null)
             foreach (var source in belt.Sources)
             {
                 stores.Add(source.Id);
@@ -116,7 +118,7 @@ public sealed partial class OrbitalWorld
     private bool MatchesAssemblies(RockAssembly[] observed)
     {
         if(observed==null) return false;
-        var live=assemblies.Values.Where(a=>field!.Bodies.Any(b=>b.Id==a.Rock.Id && !b.Impacted));
+        var live=assemblies.Values.Where(a=>field!.Bodies.Any(b=>b.Id==a.Rock.Id && !b.Inactive));
         var expected=live.ToDictionary(a=>a.Rock.Id);
         if(expected.Count!=observed.Length) return false;
         foreach(var a in observed)
@@ -126,7 +128,10 @@ public sealed partial class OrbitalWorld
 
     // Called at an exclusive physics boundary after a measured mining, construction
     // or detachment change. A failed verification freezes the previous field.
-    public bool UpdateAssembly(RockAssembly change, bool verified)
+    public bool UpdateAssembly(RockAssembly change, bool verified) =>
+        UpdateAssembly(change,verified,null);
+
+    public bool UpdateAssembly(RockAssembly change, bool verified,Mineral[]? remaining)
     {
         if (Mode!=OrbitalMode.Running) return false;
         bool Hold()
@@ -139,7 +144,7 @@ public sealed partial class OrbitalWorld
         if (!verified || change==null || change.Grids==null) return Hold();
         var a=change.Copy();
         var body=field!.Bodies.SingleOrDefault(b=>b.Id==a.Rock.Id);
-        if(body.Id<=0 || body.Impacted || !a.Measure(out var mass,out var center,out var radius))
+        if(body.Id<=0 || body.Inactive || !a.Measure(out var mass,out var center,out var radius))
             return Hold();
         var previous=assemblies.GetValueOrDefault(body.Id);
         Vector3d oldCenter=default;
@@ -160,7 +165,10 @@ public sealed partial class OrbitalWorld
         var motion=new OrbitState(body.State.Position+shift,
             originVelocity+Vector3d.Cross(a.AngularVelocity,a.Orientation.Apply(center)));
         var replacement=body with {Mass=mass,Radius=radius,State=motion};
+        StockRock? revised=null;
+        if(homes!=null && !TryUpdateSource(a,mass,center,radius,remaining,out revised))return Hold();
         if(!field.Replace(replacement)) return Hold();
+        if(revised!=null)belt!.Sources[body.Id-1]=revised;
         assemblies=proposed;
         signals.Remove(body.Id);
         if(flight.Grid==Guid.Empty || a.Grids.Any(g=>g.Grid==flight.Grid)) DisarmShip();

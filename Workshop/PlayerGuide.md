@@ -17,17 +17,25 @@ Build a chart table into the heart of your bridge.
 
 Which ship is closing on you, and how far above the base is it? The companion map lets you isolate a nearby contact, rotate the scene and compare its motion with your own.
 
-**Before you run it** — A plugin runs code with access to your computer. Only use a build you trust. The Workshop download contains no plugin DLL. These controls apply to the separate local test build.
+**Before you run it** — A plugin runs code with access to your computer. Only use a build you trust. The Workshop download contains no plugin DLL. Loading the companion plugin starts orbital gravity on free dynamic bodies, including unattended ships and engineers in free fall, and raises the speed limits. Parked ships can fall. Use a disposable single-player world.
 
 If you have the source checkout, follow the build steps in the mod README. Close SE2 and launch with `./Start-Mod.ps1 -WithPlugin` from the mod folder in PowerShell 7. Use the local project in a separate test world with the equivalent Workshop copy disabled.
 
 1. Open **Map → Orbital → Nearby**. Drag to rotate, right-drag to pan and scroll to zoom. The standalone view opens with **Left Alt+M** and captures flight controls. Exit with **Esc**.
-2. Select a marker to focus on a ship, base or asteroid. Toggle **Solo**, **Drops** and **Vectors**. Choose relative velocity to subtract your own motion.
-3. Aim at a projector or table within 12 m and press **Left Alt+T**. Hold Left Alt and use **N** for labels, **V** for scope, **Q** for line weight or **Z** for width.
+2. Select a marker to focus on a ship, base or asteroid. Toggle **Solo**, **Drops** and **Vectors**. The amber arrow shows your world velocity. Rotate the map to see its projected length change. **My arrow** adjusts the scale. **Focus me** or your amber marker recenters the view. **Velocity lock** looks along your motion or the selected target’s motion. Your cockpit or suit provides the up axis. Drag to unlock. Relative velocity subtracts your motion from other contact arrows.
+3. Choose **Orbit**. Toggle **My orbit** for your green prediction and **Target orbit** for the selected contact's violet prediction. Look at Pe and Ap to compare the low and high points before and after a burn.
+4. Scroll out or choose **System** to fit the tracked planets. At closer scales, off-screen planets have edge indicators. Use **GPS** for saved locations and **Signals** for working transmitters in range.
+5. Aim at a projector or table within 12 m and press **Left Alt+T**. Hold Left Alt and use **N** for labels, **V** for scope, **Q** for line weight or **Z** for width.
+
+### Flying with instruments
+
+Select **Flight director** in the orbital map and close the map. PRO and RET follow and oppose your velocity. N+ and N- point along the two normals to the orbital plane. R+ points away from the planet and R- toward it. Watch Pe and Ap while thrusting. **Flight data** shows the number of affected ships and compares stock and net gravity. Closing the panel leaves gravity active.
+
+Choose a standalone LCD or an individual cockpit custom screen. In **Text and image**, clear images and enter just `[HaxOrbit]` for flight data, `[HaxOrbit:Nav]` for direction bearings or `[HaxOrbit:Path]` for a projected orbit. The display follows the grid you pilot. Replace the tag to stop it.
 
 ## Limits and troubleshooting
 
-Nearby shows loaded objects within 5 km. The coast prediction excludes future thrust and drag. The plugin leaves gravity, speed limits and asteroid movement unchanged. Automatic interception remains an offline experiment.
+Nearby includes loaded ships, bases and asteroids within 5 km, plus visually detectable contacts. Visual detection estimates apparent size and checks planetary obstruction. It can miss local obstructions. Coast predictions exclude future thrust and drag. The standard plugin leaves gravity, speed limits and asteroid movement unchanged. Automatic interception remains an offline experiment.
 
 - **Missing block** — Check the world’s active mods, restart SE2 after the download, then search for **Hax System Projector**.
 - **Block visible, extra controls missing** — Check how you launched SE2 and whether the plugin was built for your game version. A normal Workshop launch supplies the content alone.

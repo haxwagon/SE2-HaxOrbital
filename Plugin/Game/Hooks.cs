@@ -9,8 +9,7 @@ using SE2Core;
 
 namespace HaxOrbital.Game;
 
-// This adapter only reads the client scene. Server motion and transfers must
-// pass the fixed-step and identity probes before commands can be admitted.
+// Rendering remains independent of server flight physics.
 [FeatureDeclarations]
 internal static class Hooks
 {
@@ -24,6 +23,7 @@ internal static class Hooks
 
     public static void Declare()
     {
+        if (FlightLimits.Requested || Feature.Offline) FlightServer.Declare();
         display=Feature.Define("HaxOrbital instruments",f=>{
             var type=typeof(GPSMarkerRenderSessionComponent);
             camera=f.NeedField(type,"_cameraComponent");
@@ -34,12 +34,19 @@ internal static class Hooks
             shared=f.NeedField(typeof(SessionInGameUISessionComponent),"_sharedUI");
             f.Postfix(typeof(Scene),"Tick",typeof(Hooks),nameof(MapTick),args:[typeof(bool)]);
         }, display);
+        FlightScreens.Declare(display);
 
     }
 
     internal static void Ui(Action action)=>map.Run(action);
 
     private static void MapTick(Scene __instance)
+    {
+        try { MapTickCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(Hooks), nameof(MapTick), failure); }
+    }
+
+    private static void MapTickCore(Scene __instance)
     {
         lock(gate)UpdateMap(__instance);
     }
@@ -68,6 +75,12 @@ internal static class Hooks
 
     private static void Render(GPSMarkerRenderSessionComponent __instance)
     {
+        try { RenderCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(Hooks), nameof(Render), failure); }
+    }
+
+    private static void RenderCore(GPSMarkerRenderSessionComponent __instance)
+    {
         lock(gate)Draw(__instance);
     }
     static void Draw(GPSMarkerRenderSessionComponent __instance)
@@ -77,7 +90,7 @@ internal static class Hooks
            || camera?.GetValue(__instance) is not CameraComponent view
            || !Instruments.Alive(client,view)
            || draw?.GetValue(__instance) is not IDebugDraw renderer) return;
-        if(!fired){Log.Write("Client marker draw fired. Survey mode, no game writes.");fired=true;}
+        if(!fired){Log.Write("Client marker draw fired.");fired=true;}
         if(current?.Session!=client)
         {
             current?.Dispose();

@@ -144,7 +144,7 @@ Check("restore rejects duplicate IDs, bad version, wrong planet and inconsistent
 });
 Check("invalid seeds, body data, overlaps and step sizes are rejected", () =>
 {
-    Reject(() => AsteroidField.Seed(planet,1,17,10000,100,10,2500));
+    Reject(() => AsteroidField.Seed(planet,1,AsteroidField.MaxBodies+1,10000,100,10,2500));
     Reject(() => AsteroidField.Seed(planet,1,4,10000,19,10,2500));
     Reject(() => new AsteroidField(planet,[rock with { Mass = 1e15 }]));
     Reject(() => new AsteroidField(planet,[rock with { Mass = double.NaN }]));
@@ -162,6 +162,7 @@ Check("a grazing tangent transfers no impulse", () =>
 });
 WorldChecks.Run(Check);
 BeltChecks.Run(Check);
+ExistingRockChecks.Run(Check);
 Console.WriteLine($"{passed}/{total} asteroid checks passed.");
 return passed == total ? 0 : 1;
 

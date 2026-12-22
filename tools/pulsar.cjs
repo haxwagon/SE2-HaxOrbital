@@ -84,6 +84,8 @@ for(const dir of dirs){
   assert(files(dir).length>0,'Missing sources '+dir)
 }
 
+// Pulsar matches ZIP entry prefixes. Require a directory boundary to exclude sibling .Checks projects.
+for (let i=0;i<dirs.length;i++) dirs[i]+='/'
 for(const file of files('Pulsar'))assert(generated.has(file),'Remove stale Pulsar/'+file)
 if(process.argv.includes('--descriptor')){
   const git = (...args)=>execFileSync('git',args,{cwd:work,encoding:'utf8'}).trim()

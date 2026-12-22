@@ -31,6 +31,7 @@ public class HaxOrbitalPlugin : IPlugin, IDisposable
             {
                 if (!_installed)
                 {
+                    Log.Open(Singleton<VRageCore>.Instance.AppDataPath);
                     _installed = true;
                     // Declares every feature, checks all its game hooks/members exist, then patches
                     // only the features that are complete. Logs one ON/OFF line per feature.

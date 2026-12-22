@@ -24,7 +24,7 @@ internal sealed partial class Instruments(Session session,IDebugDraw renderer):I
     readonly WeakComponentReference<CubeBlockComponent> tableRef=new();
     CubeBlockComponent? table {get=>tableRef.Component; set=>tableRef.Component=value;}
     double width=1.8;
-    bool showHud;
+    internal static volatile bool showHud;
     string status="";
     long expires;
     static readonly Guid TableId=new("2e6fa024-1ae5-4d97-be3d-77054bdb658d");
@@ -141,12 +141,19 @@ internal sealed partial class Instruments(Session session,IDebugDraw renderer):I
     }
 
     static bool IsProjector(CubeBlockComponent b)=>b.Definition.Guid==TableId || b.Definition.Guid==ProjectorId;
+    double focalPixels;
     internal void Draw(CameraComponent camera)
     {
         var view=camera.Data.GetWorldTransform();
+        focalPixels=.5*camera.Resolution.Y*Math.Abs(camera.ProjectionMatrix.M22);
         lastView=view;
         if(!Valid(table)) table=null;
         Input(view);
+        if(FlightScreens.Requested && Environment.TickCount64>=refresh)
+        {
+            refresh=Environment.TickCount64+200;
+            Measure(view);
+        }
         bool feedback=Environment.TickCount64<expires;
         if(model==null && table==null && !showHud && !feedback)
         {
@@ -163,6 +170,7 @@ internal sealed partial class Instruments(Session session,IDebugDraw renderer):I
 
     public void Dispose()
     {
+        FlightScreens.Clear();
         navigation?.Close();
         tableRef.Dispose();
         var old=mesh;mesh=null;old?.Dispose();

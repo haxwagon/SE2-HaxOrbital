@@ -29,4 +29,16 @@ if($Plugin){
     $result=& dotnet $hostDll "$PSScriptRoot/Plugin/bin/Debug/$name.dll" $Game2Dir
     $result
     if($LASTEXITCODE -or ($result -match '^(WARN|OFF|CRASH|NOFEATURES)\|') -or !($result -match '^OK\|')){throw 'Plugin compatibility check failed'}
+    $trialBuild=$build | ForEach-Object {if($_ -eq 'Debug'){'FlightTest'}else{$_}}
+    Invoke-Checked dotnet (@('build',"$PSScriptRoot/Plugin/$name.csproj","-p:Game2Dir=$Game2Dir")+$trialBuild)
+    $trial=& dotnet $hostDll "$PSScriptRoot/Plugin/bin/FlightTest/$name.dll" $Game2Dir
+    $trial
+    if($LASTEXITCODE -or ($trial -match '^(WARN|OFF|CRASH|NOFEATURES)\|') -or
+        !($trial -match '^OK\|Orbital trial server step') -or !($trial -match '^OK\|Orbital trial speed envelope')){
+        throw 'Flight test compatibility check failed'
+    }
+    foreach($config in 'Debug','FlightTest'){
+        Invoke-Checked pwsh @('-NoProfile','-File',"$PSScriptRoot/tests/flight-limits.ps1",
+            '-Configuration',$config,'-Game2Dir',$Game2Dir)
+    }
 }

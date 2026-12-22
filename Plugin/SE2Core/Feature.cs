@@ -1,6 +1,4 @@
-// SE2Core - shared prototype core. VENDORED from the prototype-engineers skill (core\). It changes
-// only with a skill update; scripts\update-core.ps1 then refreshes this copy. Do not edit either.
-using System.Diagnostics;
+// SE2Core, adapted for Hax. Keep hook failures local to the plugin when updating this file.
 using System.Reflection;
 using HarmonyLib;
 using Keen.VRage.Core;
@@ -19,9 +17,8 @@ internal sealed class FeatureDeclarationsAttribute : Attribute { }
 /// 1. CHECK BEFORE PATCHING. Every target and member is resolved before anything is patched. If any
 ///    is missing, that feature stays off and the log names exactly what's gone; nothing is
 ///    half-patched, and the plugin's other features still run.
-/// 2. GUARDED HOOKS. Every patched game method gets a finalizer that catches exceptions thrown by
-///    THIS plugin's patch code (never the game's own), so a bug or an API change can't crash the
-///    game. A throwing prefix turns its feature off at once; other hooks after 5 errors.
+/// 2. Each plugin callback catches its own failures. No Harmony finalizer wraps game methods.
+///    A throwing prefix disables its feature immediately, other hooks after five failures.
 /// 3. OFFLINE CHECK. scripts\compat-check.ps1 runs the same declarations against a new game build
 ///    without launching it.
 ///
@@ -49,8 +46,7 @@ internal sealed class FeatureDeclarationsAttribute : Attribute { }
 internal sealed class Feature
 {
     private static readonly List<Feature> Defined = new();
-    private static readonly Dictionary<(Module, int), (Feature Owner, bool IsPrefix)> PatchOwners = new();
-    private static readonly HashSet<MethodBase> Guarded = new();
+    private static readonly Dictionary<(Type, string), (Feature Owner, bool IsPrefix)> PatchOwners = new();
     private static Harmony? _harmony;
 
     /// <summary>Raised for things a player should see (a feature switched off, untested game build).
@@ -260,10 +256,9 @@ internal sealed class Feature
                         prefix: spec.Kind == PatchKind.Prefix ? hm : null,
                         postfix: spec.Kind == PatchKind.Postfix ? hm : null);
                     _applied.Add((target, spec.PatchMethod!));
-                    AddGuard(target);
                 }
                 lock (PatchOwners)
-                    PatchOwners[(spec.PatchMethod!.Module, spec.PatchMethod.MetadataToken)] = (this, spec.Kind == PatchKind.Prefix);
+                    PatchOwners[(spec.PatchMethod!.DeclaringType!, spec.PatchMethod.Name)] = (this, spec.Kind == PatchKind.Prefix);
             }
             On = true;
         }
@@ -274,45 +269,21 @@ internal sealed class Feature
         }
     }
 
-    private static void AddGuard(MethodBase target)
+    // Only called inside a plugin prefix or postfix catch. The original method and other
+    // plugins keep their own exception handling and stack traces.
+    internal static void HookFailed(Type hooks, string method, Exception failure)
     {
-        lock (Guarded)
-        {
-            if (!Guarded.Add(target))
-                return;
-        }
-        var guard = typeof(Feature).GetMethod(nameof(Guard), BindingFlags.NonPublic | BindingFlags.Static)!;
-        _harmony!.Patch(target, finalizer: new HarmonyMethod(guard));
-    }
-
-    // ---------------------------------------------------------------- guard + circuit breaker
-
-    /// <summary>Harmony finalizer on every target we patch. Swallows exceptions that came from THIS
-    /// plugin's patch methods; anything thrown by the game (or another plugin) passes through untouched.</summary>
-    private static Exception? Guard(Exception? __exception)
-    {
-        if (__exception == null)
-            return null;
-        var owner = OwnerOf(__exception);
-        if (owner == null)
-            return __exception;
-        owner.Value.Owner.Trip(__exception, immediate: owner.Value.IsPrefix);
-        return null;
-    }
-
-    private static (Feature Owner, bool IsPrefix)? OwnerOf(Exception ex)
-    {
-        var frames = new StackTrace(ex, false).GetFrames();
+        (Feature Owner, bool IsPrefix) owner;
         lock (PatchOwners)
         {
-            foreach (var frame in frames)
+            if (!PatchOwners.TryGetValue((hooks, method), out owner))
             {
-                var m = frame.GetMethod();
-                if (m != null && PatchOwners.TryGetValue((m.Module, m.MetadataToken), out var owner))
-                    return owner;
+                Log.Write($"Hook {hooks.Name}.{method} failed during installation: {failure}");
+                return;
             }
         }
-        return null;
+        try { owner.Owner.Trip(failure, owner.IsPrefix); }
+        catch (Exception ex) { Log.Write($"Could not disable {owner.Owner.Name}: {ex}"); }
     }
 
     private void Trip(Exception ex, bool immediate)
@@ -320,7 +291,7 @@ internal sealed class Feature
         int n = Interlocked.Increment(ref _errors);
         if (n == 1)
             Log.Write($"Feature \"{Name}\" error: {ex}");
-        // A throwing prefix may have stopped the game's own method from running - stop at once.
+        // A failing prefix falls back to the game's method and is disabled immediately.
         if (On && (immediate || n >= 5))
             TurnOff(immediate ? "a hook that runs before the game's code failed" : $"{n} errors");
     }

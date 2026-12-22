@@ -22,6 +22,30 @@ public sealed class OrbitDisplay
     private const string Model = "Inverse square · spherical terrain envelope · coast prediction";
 
     public OrbitCamera Camera { get; private set; }
+    // A planet's gravitational parameter alone does not mean the ship is
+    // accelerating. Only show a hypothetical coast if the pilot requests it.
+    public SpatialTrack? ShipPath(Planet planet,OrbitState state,bool gravityActive,bool preview,double? handoff=null)
+    {
+        if(!gravityActive && (!preview || state.Velocity.Length<=.01))return null;
+        if(!planet.IsValid || !state.IsFinite || state.Position.Length<=planet.Radius)return null;
+        var horizon=Math.Min(86400,planet.Analyze(state).Period??1800);
+        if(handoff is {} exit)horizon=Math.Min(horizon,exit);
+        return Sample(planet,state,1,horizon).Map?.Projection.Space;
+    }
+    public TargetArc? PredictTarget(Planet primary,MapPin target)
+    {
+        if(!primary.IsValid || target.TrackId==0 || target.Kind==PinKind.Base ||
+            target.Velocity is not {IsFinite:true,Length:>.01} v || !target.Position.IsFinite ||
+            target.Position.Length<=primary.Radius)return null;
+        var state=new OrbitState(target.Position,v);
+        try
+        {
+            double horizon=Math.Min(86400,primary.Analyze(state).Period??1800);
+            var track=Sample(primary,state,1,horizon).Map?.Projection.Space;
+            return track==null?null:new(target.TrackId,track.Coast.Select(p=>p.State.Position).ToArray());
+        }
+        catch(ArgumentException){return null;}
+    }
     public void Rotate(double yaw, double tilt) => Camera = Camera.Turn(yaw,tilt);
     public void ResetView()
     {

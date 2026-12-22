@@ -29,10 +29,10 @@ public sealed partial class OrbitalWorld
     public bool StockHidden => belt?.StockHidden == true;
     public double? RequestedLimit => belt == null ? null : StockHidden
         ? OrbitalSpeed.For(Planet,belt.StockLimit).Requested : belt.StockLimit;
-    public StockRock? Source(int id) => belt != null && id > 0 && id <= belt.Sources.Length
+    public StockRock? Source(int id) => belt != null && id > 0 && id <= belt.Sources.Length && homes?[id-1].Destroyed!=true
         ? belt.Sources[id-1].Copy() : null;
     // Desired activation set for the adapter. The stationary entities remain in storage.
-    public IEnumerable<Guid> DormantStock => StockHidden
+    public IEnumerable<Guid> DormantStock => StockHidden && homes==null
         ? belt!.Sources.SelectMany(r => r.Stations.Prepend(r.Id)) : [];
 
     private static bool ValidSources(StockRock[] sources)
@@ -141,10 +141,12 @@ public sealed partial class OrbitalWorld
 
     private SurveyResult VerifyBelt(Survey survey, bool activating)
     {
-        if (survey.Belt is not { } data || !ValidSources(data.Sources) ||
-            data.Sources.Length != belt!.Sources.Length) return SurveyResult.StockMismatch;
+        if(survey.Belt is not {} data || data.Sources==null)return SurveyResult.StockMismatch;
+        int expected=belt!.Sources.Length-(homes?.Count(h=>h.Destroyed)??0);
+        if(data.Sources.Length!=expected || expected>0 && !ValidSources(data.Sources))
+            return SurveyResult.StockMismatch;
         if (activating != StockHidden && !data.CanSuspend) return SurveyResult.OccupiedAssembly;
-        foreach (var saved in belt.Sources)
+        foreach (var saved in belt.Sources.Where((_,i)=>homes?[i].Destroyed!=true))
         {
             var live = data.Sources.SingleOrDefault(r => r.Id == saved.Id)?.Copy();
             if (live == null || live with { Stations=saved.Stations, Minerals=saved.Minerals } != saved ||

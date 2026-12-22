@@ -28,7 +28,7 @@ public sealed partial class OrbitalWorld
         if (belt == null || !detected || rock.Population != population || Mode != OrbitalMode.Running)
             return false;
         var body = Bodies.SingleOrDefault(b => b.Id == rock.Id);
-        if (body.Id == 0 || body.Impacted) return false;
+        if (body.Id == 0 || body.Inactive) return false;
         var observation = new Sighting(body.Id,Time,body.State,body.Radius);
         belt = belt with { Sightings = belt.Sightings.Where(s => s.Id != body.Id)
             .Append(observation).OrderBy(s => s.Id).ToArray() };
